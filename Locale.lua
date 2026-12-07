@@ -27,18 +27,24 @@ local L = {
 	WHITE_TARGET_BORDER_TOOLTIP = "Uses the white target border of Classic Anniversary instead of Forever's yellow one, on the health bar and the level indicator.\n\nWith the Classic style only the level indicator has a target border.",
 	CAST_ICON = "Cast Bar Icon",
 	CAST_ICON_TOOLTIP = "Size of the spell icon on the cast bar.\n\n\"Default\" keeps Blizzard's size (currently %s). Classic Anniversary uses 12 (14 with the Classic style).",
+	RAID_ICON_SIZE = "Raid Target Icon",
+	RAID_ICON_SIZE_TOOLTIP = "Size of the raid target icon (skull, cross, ...).\n\n\"Default\" keeps Blizzard's size (%s).",
+	RAID_ICON_POSITION = "Raid Target Icon Position",
+	RAID_ICON_POSITION_TOOLTIP = "Where the raid target icon is shown.\n\n\"Left of health bar\" is Blizzard's position. \"Above nameplate\" shows it centered above the nameplate and its debuffs, where it is easier to spot in a group of enemies.\n\nWhen nameplates only show the name, Blizzard always shows the icon above it.",
+	RAID_ICON_POSITION_LEFT = "Left of health bar",
+	RAID_ICON_POSITION_ABOVE = "Above nameplate",
 
 	SECTION_PRESETS = "Preset",
 	PRESET_ANNIVERSARY = "Classic Anniversary Look",
 	PRESET_APPLY = "Apply",
 	PRESET_ANNIVERSARY_TOOLTIP = "Sets nameplate width, name and health text size, cast bar icon and target border to the values of the Classic Anniversary client (TBC Anniversary), adjusted to your current nameplate size and style. Other settings are not changed.\n\nUse \"Defaults\" at the bottom to return to Blizzard's Forever look.",
 
-	SECTION_PREVIEW = "Preview",
 	PREVIEW_TYPE = "Preview Unit",
 	PREVIEW_TYPE_TOOLTIP = "Which kind of nameplate the preview shows. The preview is a real Blizzard nameplate and follows Blizzard's nameplate settings too.\n\nNameplates in the game world use their own scale, so their size on screen can differ slightly from the preview.",
-	PREVIEW_LABEL = "Preview: %s",
+	PREVIEW_AURAS = "Show Auras",
+	PREVIEW_AURAS_TOOLTIP = "Shows sample buffs, debuffs and crowd control on the preview, so you can see how they fit with the other elements (e.g. the raid target icon).\n\nWhich auras appear follows Blizzard's nameplate aura settings for the previewed unit type.",
 	PREVIEW_UNAVAILABLE = "Preview not available.",
-	PREVIEW_ENEMY_NPC = "Enemy NPC (elite, casting)",
+	PREVIEW_ENEMY_NPC = "Enemy NPC (marked, casting)",
 	PREVIEW_ENEMY_PLAYER = "Enemy Player (Mage, casting)",
 	PREVIEW_NEUTRAL_NPC = "Neutral NPC",
 	PREVIEW_FRIENDLY_PLAYER = "Friendly Player (Paladin)",
@@ -81,18 +87,24 @@ if GetLocale() == "deDE" then
 	L.WHITE_TARGET_BORDER_TOOLTIP = "Verwendet den weißen Zielrahmen aus Classic Anniversary statt des gelben aus Forever, an der Gesundheitsleiste und an der Stufenanzeige.\n\nBeim Stil \"Klassisch\" hat nur die Stufenanzeige einen Zielrahmen.";
 	L.CAST_ICON = "Zaubersymbol";
 	L.CAST_ICON_TOOLTIP = "Größe des Zaubersymbols auf der Zauberleiste.\n\n\"Standard\" behält die Blizzard-Größe bei (aktuell %s). Classic Anniversary verwendet 12 (14 beim Stil \"Klassisch\").";
+	L.RAID_ICON_SIZE = "Zielmarkierung";
+	L.RAID_ICON_SIZE_TOOLTIP = "Größe des Zielmarkierungssymbols (Totenschädel, Kreuz, ...).\n\n\"Standard\" behält die Blizzard-Größe bei (%s).";
+	L.RAID_ICON_POSITION = "Position der Zielmarkierung";
+	L.RAID_ICON_POSITION_TOOLTIP = "Wo das Zielmarkierungssymbol angezeigt wird.\n\n\"Links der Gesundheitsleiste\" ist die Blizzard-Position. \"Über der Nameplate\" zeigt es zentriert über der Nameplate und ihren Schwächungszaubern, wo es in einer Gegnergruppe leichter zu erkennen ist.\n\nWenn Nameplates nur den Namen zeigen, zeigt Blizzard das Symbol immer darüber.";
+	L.RAID_ICON_POSITION_LEFT = "Links der Gesundheitsleiste";
+	L.RAID_ICON_POSITION_ABOVE = "Über der Nameplate";
 
 	L.SECTION_PRESETS = "Voreinstellung";
 	L.PRESET_ANNIVERSARY = "Classic-Anniversary-Look";
 	L.PRESET_APPLY = "Übernehmen";
 	L.PRESET_ANNIVERSARY_TOOLTIP = "Setzt Nameplate-Breite, Größe von Name und Gesundheitstext, Zaubersymbol und Zielrahmen auf die Werte des Classic-Anniversary-Clients (TBC Anniversary), angepasst an deine aktuelle Nameplate-Größe und deinen Stil. Andere Einstellungen bleiben unverändert.\n\nMit \"Standardeinstellungen\" unten kommst du zurück zum Forever-Look von Blizzard.";
 
-	L.SECTION_PREVIEW = "Vorschau";
 	L.PREVIEW_TYPE = "Vorschau-Einheit";
 	L.PREVIEW_TYPE_TOOLTIP = "Welche Art von Nameplate die Vorschau zeigt. Die Vorschau ist eine echte Blizzard-Nameplate und folgt auch den Nameplate-Einstellungen von Blizzard.\n\nNameplates in der Spielwelt haben eine eigene Skalierung, daher kann ihre Größe auf dem Bildschirm leicht von der Vorschau abweichen.";
-	L.PREVIEW_LABEL = "Vorschau: %s";
+	L.PREVIEW_AURAS = "Auren anzeigen";
+	L.PREVIEW_AURAS_TOOLTIP = "Zeigt Beispiel-Stärkungszauber, -Schwächungszauber und Kontrolleffekte in der Vorschau, damit du siehst, wie sie zu den anderen Elementen passen (z. B. zur Zielmarkierung).\n\nWelche Auren erscheinen, richtet sich nach den Nameplate-Aureneinstellungen von Blizzard für die gezeigte Einheitenart.";
 	L.PREVIEW_UNAVAILABLE = "Vorschau nicht verfügbar.";
-	L.PREVIEW_ENEMY_NPC = "Feindlicher NPC (Elite, wirkt Zauber)";
+	L.PREVIEW_ENEMY_NPC = "Feindlicher NPC (markiert, wirkt Zauber)";
 	L.PREVIEW_ENEMY_PLAYER = "Feindlicher Spieler (Magier, wirkt Zauber)";
 	L.PREVIEW_NEUTRAL_NPC = "Neutraler NPC";
 	L.PREVIEW_FRIENDLY_PLAYER = "Freundlicher Spieler (Paladin)";

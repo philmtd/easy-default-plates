@@ -1,29 +1,35 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
 ..\FrameXML\UI.xsd">
-	<!-- Settings list element, modeled after Blizzard's NamePlatePreviewTemplate. -->
+	<!-- Preview panel docked next to the settings window (see ns.CreateDockedPreview), modeled after
+	     Blizzard's NamePlatePreviewTemplate. -->
 	<Frame name="EasyDefaultPlatesPreviewTemplate" mixin="EasyDefaultPlatesPreviewMixin" virtual="true">
-		<Size y="170"/>
+		<Size x="380" y="220"/>
 		<Frames>
 			<!-- Script nameplate base: provides the hit test stubs a nameplate unit frame expects. -->
 			<Button parentKey="NamePlate" inherits="NamePlateScriptBaseTemplate">
 				<Anchors>
-					<Anchor point="CENTER" x="0" y="-10"/>
+					<Anchor point="CENTER" x="0" y="-18"/>
 				</Anchors>
 			</Button>
 		</Frames>
 		<Layers>
-			<Layer level="BACKGROUND">
-				<Texture parentKey="Border" atlas="options_frame_child">
+			<Layer level="BACKGROUND" textureSubLevel="-8">
+				<Texture parentKey="Background">
+					<Color r="0" g="0" b="0" a="0.85"/>
 					<Anchors>
-						<Anchor point="TOPLEFT" x="20" y="0"/>
-						<Anchor point="BOTTOMRIGHT" x="-20" y="0"/>
+						<Anchor point="TOPLEFT" x="4" y="-4"/>
+						<Anchor point="BOTTOMRIGHT" x="-4" y="4"/>
 					</Anchors>
 				</Texture>
 			</Layer>
+			<Layer level="BACKGROUND">
+				<Texture parentKey="Border" atlas="options_frame_child" setAllPoints="true"/>
+			</Layer>
 			<Layer level="OVERLAY">
-				<FontString parentKey="Label" inherits="GameFontHighlightSmall" justifyH="LEFT">
+				<!-- Only used when the preview can't be built. -->
+				<FontString parentKey="Label" inherits="GameFontHighlightSmall" justifyH="CENTER">
 					<Anchors>
-						<Anchor point="TOPLEFT" relativeKey="$parent.Border" x="10" y="-10"/>
+						<Anchor point="CENTER"/>
 					</Anchors>
 				</FontString>
 			</Layer>

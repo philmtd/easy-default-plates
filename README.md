@@ -16,6 +16,7 @@ Download on [CurseForge](https://www.curseforge.com/wow/addons/easy-default-plat
 - Separate text sizes for name, health text, cast bar text and level
 - Name width before truncation
 - Cast bar icon size
+- Raid target icon size and position
 - White target border instead of the yellow one
 - One-click "Classic Anniversary Look" preset
 - Live preview in the settings

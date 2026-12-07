@@ -25,7 +25,10 @@ ns.defaults = {
 	nameWidth = 0,              -- Percent of health bar width, 0 = Blizzard default (automatic).
 	castIconSize = 0,           -- 0 = Blizzard default.
 	whiteTargetBorder = false,  -- Use the white target border of Classic Anniversary instead of the yellow one.
+	raidIconSize = 0,           -- 0 = Blizzard default.
+	raidIconPosition = 1,       -- See ns.RAID_ICON_POSITIONS. 1 = Blizzard default (left of the health bar).
 	previewType = 1,            -- Which preview the settings panel shows (see Preview.lua).
+	previewAuras = false,       -- Show sample buffs/debuffs on the preview.
 };
 
 -- Which feature a setting belongs to. Features are "touched" once they deviate from the default.
@@ -37,7 +40,21 @@ local FEATURE_OF_KEY = {
 	nameWidth = "nameWidth",
 	castIconSize = "castIcon",
 	whiteTargetBorder = "targetBorder",
+	raidIconSize = "raidIcon",
+	raidIconPosition = "raidIcon",
 };
+
+ns.RAID_ICON_POSITIONS = {
+	LEFT = 1,   -- Blizzard's position: left of the health bar.
+	ABOVE = 2,  -- Centered above the nameplate's debuffs.
+};
+
+-- Size of RaidTargetFrame in Blizzard_NamePlates.xml (not scaled by Blizzard).
+local RAID_ICON_DEFAULT_SIZE = 22;
+-- Gap between the raid target icon and the debuff row in the "above" position.
+local RAID_ICON_ABOVE_SPACING = 2;
+-- Blizzard_NamePlates.xml: BuffListFrame RIGHT = ClassificationFrame LEFT - 5.
+local BUFF_LIST_SPACING = 5;
 
 -- Values of the Classic Anniversary client (Blizzard_NamePlateConstants.lua, build 2.5.6) where
 -- Forever's "Camelot" overrides differ.
@@ -100,6 +117,8 @@ function ns.GetBlizzardFontSize(key)
 		return options.levelFontHeight;
 	elseif key == "castIconSize" then
 		return options.castIconHeight;
+	elseif key == "raidIconSize" then
+		return RAID_ICON_DEFAULT_SIZE;
 	end
 end
 
@@ -300,6 +319,143 @@ local function ApplyTargetBorder(unitFrame)
 end
 
 ---------------------------------------------------------------------------------------------------
+-- Raid target icon
+---------------------------------------------------------------------------------------------------
+
+--[[
+	Blizzard positions RaidTargetFrame from measurements of the level indicator, which addons
+	can't repeat. So the frame itself stays where Blizzard puts it (the elite/rare icon is anchored
+	to it as well) and only the icon texture inside it is resized and moved. Blizzard never
+	touches that texture's anchors (setAllPoints in XML), and it is shown/hidden with its frame.
+
+	Auras around it:
+	- Buffs sit left of the raid icon slot (BuffListFrame -> ClassificationFrame -> RaidTargetFrame).
+	  Both of those frames collapse to zero size while hidden, so offsets relative to them don't
+	  help. While a bigger icon is shown "left of health bar", the buffs are anchored to the icon
+	  itself; otherwise they get Blizzard's anchor back.
+	- Debuffs sit above the name (or above the health bar when the name is inside it). The debuff
+	  row's own frame can't be used as an anchor (its anchors stretch it), so the "above" position
+	  is computed like Blizzard lays out the name and debuff row. Blizzard parents every shown
+	  debuff icon to the debuff row and unparents it on release, so the number of rows in use is
+	  known without measuring, and a hook on RefreshList moves the icon when debuffs change.
+]]
+
+local function IsNameInsideHealthBar()
+	local styles = NamePlateConstants and NamePlateConstants.NAME_ANCHOR_STYLES;
+	return styles and NamePlateSetupOptions.unitNameAnchorStyle == styles.InsideHealthBar;
+end
+
+-- Height of one debuff row (NamePlateAuraItemMixin size times Blizzard's aura scale).
+local function GetDebuffRowHeight(unitFrame)
+	local scale = unitFrame.AurasFrame and unitFrame.AurasFrame.auraItemScale;
+	if type(scale) ~= "number" then
+		scale = CVarCallbackRegistry:GetCVarNumberOrDefault(NamePlateConstants.AURA_SCALE_CVAR) or 1;
+	end
+	return (NamePlateConstants.AURA_ITEM_HEIGHT or 25) * scale;
+end
+
+-- Number of debuff rows currently shown (NamePlateAurasMixin:RefreshList / GridLayoutFrame).
+local function GetDebuffRowCount(unitFrame)
+	local debuffs = unitFrame.AurasFrame and unitFrame.AurasFrame.DebuffListFrame;
+	if not debuffs or not unitFrame.AurasFrame:IsShown() or not debuffs:IsShown() then
+		return 0;
+	end
+
+	local count = debuffs:GetNumChildren();
+	if count <= 0 then
+		return 0;
+	end
+	if type(debuffs.maxAuraItemsDisplayed) == "number" then
+		count = math.min(count, debuffs.maxAuraItemsDisplayed);
+	end
+	local stride = type(debuffs.stride) == "number" and debuffs.stride > 0 and debuffs.stride or count;
+	return math.ceil(count / stride);
+end
+
+-- Distance from the top of the health bar to the top of what is shown above it: the name (when
+-- above the bar) and the debuff rows in use (mirrors the name and "Auras Frame" blocks of
+-- NamePlateUnitFrameMixin:UpdateAnchors).
+local function GetDebuffRowTop(unitFrame)
+	local options = NamePlateSetupOptions;
+	local top = 0;
+	if not IsNameInsideHealthBar() then
+		top = (options.healthBarToNameAboveSpacing or 0) + (ResolveSize("nameFontSize") or 0);
+	end
+
+	local rows = GetDebuffRowCount(unitFrame);
+	if rows > 0 then
+		local padding = CVarCallbackRegistry:GetCVarNumberOrDefault(NamePlateConstants.DEBUFF_PADDING_CVAR) or 0;
+		top = top + padding + rows * GetDebuffRowHeight(unitFrame);
+	end
+	return top;
+end
+
+local function IsBigRaidIconLeft()
+	return touched.raidIcon
+		and Round(GetOption("raidIconPosition")) ~= ns.RAID_ICON_POSITIONS.ABOVE
+		and Round(GetOption("raidIconSize")) > RAID_ICON_DEFAULT_SIZE;
+end
+
+-- Also called when the raid target frame is shown/hidden (mark set/removed).
+local function UpdateBuffListAnchor(unitFrame)
+	if not touched.raidIcon then
+		return;
+	end
+
+	local buffs = unitFrame.AurasFrame and unitFrame.AurasFrame.BuffListFrame;
+	local classification = unitFrame.ClassificationFrame;
+	local raidTargetFrame = unitFrame.RaidTargetFrame;
+	if not buffs or not classification or not raidTargetFrame then
+		return;
+	end
+
+	buffs:ClearAllPoints();
+	if IsBigRaidIconLeft() and not IsShowOnlyName(unitFrame) and raidTargetFrame:IsShown() then
+		buffs:SetPoint("RIGHT", raidTargetFrame.RaidTargetIcon, "LEFT", -BUFF_LIST_SPACING, 0);
+	else
+		buffs:SetPoint("RIGHT", classification, "LEFT", -BUFF_LIST_SPACING, 0); -- Blizzard_NamePlates.xml
+	end
+end
+
+local function ApplyRaidIcon(unitFrame)
+	if not touched.raidIcon or not NamePlateSetupOptions or not NamePlateConstants then
+		return;
+	end
+
+	local frame = unitFrame.RaidTargetFrame;
+	local icon = frame and frame.RaidTargetIcon;
+	if not icon then
+		return;
+	end
+
+	local size = Round(GetOption("raidIconSize"));
+	local above = Round(GetOption("raidIconPosition")) == ns.RAID_ICON_POSITIONS.ABOVE;
+	if size <= 0 then
+		size = RAID_ICON_DEFAULT_SIZE;
+	end
+
+	icon:ClearAllPoints();
+
+	if IsShowOnlyName(unitFrame) then
+		-- Blizzard already shows the icon above the name here; grow it upwards from there.
+		icon:SetSize(size, size);
+		icon:SetPoint("BOTTOM", frame, "BOTTOM", 0, 0);
+	elseif above then
+		icon:SetSize(size, size);
+		icon:SetPoint("BOTTOM", unitFrame.HealthBarsContainer, "TOP", 0, GetDebuffRowTop(unitFrame) + RAID_ICON_ABOVE_SPACING);
+	elseif size == RAID_ICON_DEFAULT_SIZE then
+		icon:SetAllPoints(frame); -- Blizzard's layout.
+	else
+		-- Keep the edge next to the health bar where it is and grow away from the bar.
+		icon:SetSize(size, size);
+		icon:SetPoint("RIGHT", frame, "RIGHT", 0, 0);
+	end
+
+	UpdateBuffListAnchor(unitFrame);
+end
+ns.ApplyRaidIcon = ApplyRaidIcon;
+
+---------------------------------------------------------------------------------------------------
 -- Unit frame hooks
 ---------------------------------------------------------------------------------------------------
 
@@ -308,6 +464,7 @@ local function ApplyAll(unitFrame)
 	ApplyFonts(unitFrame);
 	ApplyCastIcon(unitFrame);
 	ApplyTargetBorder(unitFrame);
+	ApplyRaidIcon(unitFrame);
 end
 
 -- Hooked after Blizzard's NamePlateUnitFrameMixin:UpdateAnchors. Blizzard calls it at the end of
@@ -319,6 +476,24 @@ local function SetupUnitFrame(unitFrame)
 	hookedUnitFrames[unitFrame] = true;
 
 	hooksecurefunc(unitFrame, "UpdateAnchors", ApplyAll);
+
+	-- Mark set/removed: the buffs only make room for a bigger icon while it is shown.
+	local raidTargetFrame = unitFrame.RaidTargetFrame;
+	if raidTargetFrame then
+		raidTargetFrame:HookScript("OnShow", function() UpdateBuffListAnchor(unitFrame); end);
+		raidTargetFrame:HookScript("OnHide", function() UpdateBuffListAnchor(unitFrame); end);
+	end
+
+	-- Debuffs appeared/expired: the "above" raid target icon follows the debuff rows.
+	local aurasFrame = unitFrame.AurasFrame;
+	if aurasFrame and aurasFrame.RefreshList then
+		hooksecurefunc(aurasFrame, "RefreshList", function(_aurasFrame, listFrame)
+			if listFrame == aurasFrame.DebuffListFrame and touched.raidIcon
+				and Round(GetOption("raidIconPosition")) == ns.RAID_ICON_POSITIONS.ABOVE then
+				ApplyRaidIcon(unitFrame);
+			end
+		end);
+	end
 end
 ns.SetupUnitFrame = SetupUnitFrame;
 
@@ -426,7 +601,7 @@ end
 function ns.OnSettingChanged(key)
 	if key == "plateWidth" then
 		ApplyPlateWidth();
-	elseif key == "previewType" then
+	elseif key == "previewType" or key == "previewAuras" then
 		if ns.activePreview then
 			ns.activePreview:Refresh();
 		end

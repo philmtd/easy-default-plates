@@ -20,6 +20,29 @@ local CAST_ICON = "Interface\\Icons\\Spell_Shadow_ShadowBolt";
 local MAX_HEALTH = 24500;
 local ELITE_ATLAS = "nameplates-icon-elite-gold";
 
+-- Sample auras (icon file name in Interface\Icons, duration in seconds, optional stacks).
+-- duration 0 = no timer.
+local function Aura(icon, duration, applications)
+	return { icon = "Interface\\Icons\\" .. icon, duration = duration, applications = applications or 1 };
+end
+
+local ENEMY_NPC_AURAS = {
+	debuffs = { Aura("Spell_Shadow_AbominationExplosion", 18), Aura("Spell_Shadow_CurseOfSargeras", 24), Aura("Ability_Warrior_Sunder", 30, 5) },
+	buffs = { Aura("Spell_Shadow_UnholyFrenzy", 0) },
+	crowdControl = { Aura("Spell_Nature_Polymorph", 12) },
+};
+local ENEMY_PLAYER_AURAS = {
+	debuffs = { Aura("Spell_Shadow_ShadowWordPain", 18), Aura("Spell_Shadow_CurseOfSargeras", 24) },
+	buffs = { Aura("Spell_Frost_FrostArmor02", 0), Aura("Spell_Holy_MagicalSentry", 0) },
+};
+local NEUTRAL_NPC_AURAS = {
+	debuffs = { Aura("Spell_Shadow_ShadowWordPain", 18) },
+};
+local FRIENDLY_PLAYER_AURAS = {
+	debuffs = { Aura("Spell_Shadow_CurseOfSargeras", 24) },
+	buffs = { Aura("Spell_Holy_FistOfJustice", 0), Aura("Spell_Holy_PowerWordShield", 30) },
+};
+
 local HOSTILE_COLOR = CreateColor(1.0, 0.0, 0.0);
 local NEUTRAL_COLOR = CreateColor(1.0, 1.0, 0.0);
 local FRIENDLY_PLAYER_COLOR = CreateColor(0.667, 0.667, 1.0);
@@ -28,13 +51,14 @@ local WHITE = CreateColor(1.0, 1.0, 1.0);
 -- Index = value of the "previewType" setting. Level colors are looked up lazily (global names).
 ns.PREVIEWS = {
 	{ label = L.PREVIEW_ENEMY_NPC, name = L.PREVIEW_NAME_ENEMY_NPC, isPlayer = false, isFriend = false, isTarget = true,
-	  classification = "elite", color = HOSTILE_COLOR, health = 0.72, level = 62, levelColor = "DIFFICULT_DIFFICULTY_COLOR", cast = true },
+	  classification = "elite", color = HOSTILE_COLOR, health = 0.72, level = 62, levelColor = "DIFFICULT_DIFFICULTY_COLOR", cast = true,
+	  raidTarget = 8, auras = ENEMY_NPC_AURAS }, -- Skull. Like Blizzard, the elite icon is hidden while a raid target icon is set.
 	{ label = L.PREVIEW_ENEMY_PLAYER, name = L.PREVIEW_NAME_ENEMY_PLAYER, isPlayer = true, isFriend = false, isTarget = true,
-	  class = "MAGE", health = 0.45, level = 60, levelColor = "FAIR_DIFFICULTY_COLOR", cast = true },
+	  class = "MAGE", health = 0.45, level = 60, levelColor = "FAIR_DIFFICULTY_COLOR", cast = true, auras = ENEMY_PLAYER_AURAS },
 	{ label = L.PREVIEW_NEUTRAL_NPC, name = L.PREVIEW_NAME_NEUTRAL_NPC, isPlayer = false, isFriend = false,
-	  color = NEUTRAL_COLOR, health = 1.0, level = 54, levelColor = "EASY_DIFFICULTY_COLOR" },
+	  color = NEUTRAL_COLOR, health = 1.0, level = 54, levelColor = "EASY_DIFFICULTY_COLOR", auras = NEUTRAL_NPC_AURAS },
 	{ label = L.PREVIEW_FRIENDLY_PLAYER, name = L.PREVIEW_NAME_FRIENDLY_PLAYER, isPlayer = true, isFriend = true,
-	  class = "PALADIN", health = 1.0, level = 60, levelColor = "UNIT_LEVEL_NON_ATTACKABLE" },
+	  class = "PALADIN", health = 1.0, level = 60, levelColor = "UNIT_LEVEL_NON_ATTACKABLE", auras = FRIENDLY_PLAYER_AURAS },
 };
 
 local function GetDefinition()
@@ -108,7 +132,61 @@ function EasyDefaultPlatesPreviewMixin:GetUnitFrame()
 	end
 end
 
+-- Preview controls (stored in our SavedVariables only; they are not addon settings).
+local function SetPreviewOption(key, value)
+	ns.db[key] = value;
+	ns.OnSettingChanged(key);
+end
+
+local function SetTooltip(frame, title, text)
+	frame:SetScript("OnEnter", function()
+		GameTooltip:SetOwner(frame, "ANCHOR_TOP");
+		GameTooltip_SetTitle(GameTooltip, title);
+		GameTooltip_AddNormalLine(GameTooltip, text);
+		GameTooltip:Show();
+	end);
+	frame:SetScript("OnLeave", GameTooltip_Hide);
+end
+
+function EasyDefaultPlatesPreviewMixin:CreateControls()
+	local dropdown = CreateFrame("DropdownButton", nil, self, "WowStyle1DropdownTemplate");
+	dropdown:SetPoint("TOPLEFT", 12, -12);
+	dropdown:SetWidth(215);
+	dropdown:SetupMenu(function(_dropdown, rootDescription)
+		for index, preview in ipairs(ns.PREVIEWS) do
+			rootDescription:CreateRadio(preview.label,
+				function() return ns.Round(ns.GetOption("previewType")) == index; end,
+				function() SetPreviewOption("previewType", index); end,
+				index);
+		end
+	end);
+	SetTooltip(dropdown, L.PREVIEW_TYPE, L.PREVIEW_TYPE_TOOLTIP);
+	self.TypeDropdown = dropdown;
+
+	local checkbox = CreateFrame("CheckButton", nil, self, "UICheckButtonTemplate");
+	checkbox:SetSize(26, 26);
+	checkbox:SetPoint("LEFT", dropdown, "RIGHT", 8, 0);
+	checkbox:SetChecked(ns.GetOption("previewAuras"));
+	checkbox:SetScript("OnClick", function(button)
+		SetPreviewOption("previewAuras", button:GetChecked() == true);
+	end);
+	SetTooltip(checkbox, L.PREVIEW_AURAS, L.PREVIEW_AURAS_TOOLTIP);
+	self.AurasCheckbox = checkbox;
+
+	local label = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall");
+	label:SetPoint("LEFT", checkbox, "RIGHT", 2, 0);
+	label:SetPoint("RIGHT", self, "RIGHT", -10, 0);
+	label:SetJustifyH("LEFT");
+	label:SetText(L.PREVIEW_AURAS);
+end
+
 function EasyDefaultPlatesPreviewMixin:OnShow()
+	if not self.TypeDropdown then
+		self:CreateControls();
+	end
+	self.AurasCheckbox:SetChecked(ns.GetOption("previewAuras"));
+	self.TypeDropdown:GenerateMenu();
+
 	if not self:EnsureSetUp() then
 		self.Label:SetText(L.PREVIEW_UNAVAILABLE);
 		return;
@@ -122,6 +200,10 @@ function EasyDefaultPlatesPreviewMixin:OnShow()
 	end
 	self.castTicker = C_Timer.NewTicker(CAST_INTERVAL, function()
 		self:UpdateCast();
+		-- Start the sample auras over once the first one ran out.
+		if self.aurasExpireAt and GetTime() >= self.aurasExpireAt then
+			self:UpdateAuras(GetDefinition());
+		end
 	end);
 end
 
@@ -141,6 +223,53 @@ function EasyDefaultPlatesPreviewMixin:OnHide()
 	end
 end
 
+--[[
+	The settings list scrolls, so a preview inside it scrolls away from the options further down.
+	Instead the preview is docked next to the settings window and shown while this addon's
+	category is open. It is a frame of our own that is only anchored to Blizzard's window.
+]]
+
+local DOCK_GAP = 2;
+
+local function DockPreview(preview)
+	local panel = SettingsPanel;
+	preview:ClearAllPoints();
+
+	local scale = preview:GetEffectiveScale();
+	local width = preview:GetWidth() * scale;
+	local panelLeft = (panel:GetLeft() or 0) * panel:GetEffectiveScale();
+	local panelRight = (panel:GetRight() or 0) * panel:GetEffectiveScale();
+	local screenRight = UIParent:GetRight() * UIParent:GetEffectiveScale();
+
+	if panelRight + width <= screenRight then
+		preview:SetPoint("TOPLEFT", panel, "TOPRIGHT", DOCK_GAP, 0);
+	elseif panelLeft - width >= 0 then
+		preview:SetPoint("TOPRIGHT", panel, "TOPLEFT", -DOCK_GAP, 0);
+	else
+		-- No room beside the window: overlap its bottom right corner.
+		preview:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -DOCK_GAP, DOCK_GAP);
+	end
+end
+
+function ns.CreateDockedPreview(category)
+	if ns.dockedPreview or not SettingsPanel then
+		return;
+	end
+
+	local preview = CreateFrame("Frame", nil, SettingsPanel, "EasyDefaultPlatesPreviewTemplate");
+	preview:SetFrameLevel(SettingsPanel:GetFrameLevel() + 50);
+	preview:Hide();
+	ns.dockedPreview = preview;
+
+	hooksecurefunc(SettingsPanel, "DisplayCategory", function(_panel, displayedCategory)
+		local isOurs = displayedCategory == category;
+		if isOurs then
+			DockPreview(preview);
+		end
+		preview:SetShown(isOurs);
+	end);
+end
+
 -- Sizes the preview like a real nameplate, scaled down only if it doesn't fit into the panel.
 function EasyDefaultPlatesPreviewMixin:UpdateSize()
 	local base = self.NamePlate;
@@ -153,7 +282,7 @@ function EasyDefaultPlatesPreviewMixin:UpdateSize()
 
 	local scale = 1;
 	local availableWidth = self:GetWidth() - 80;
-	local availableHeight = self:GetHeight() - 40;
+	local availableHeight = self:GetHeight() - 80; -- room for the controls at the top
 	if availableWidth > 0 and width > availableWidth then
 		scale = availableWidth / width;
 	end
@@ -187,21 +316,26 @@ function EasyDefaultPlatesPreviewMixin:Refresh()
 	self:UpdateHealth(definition);
 	self:UpdateName(definition, options);
 	self:UpdateLevel(definition, options);
+	self:UpdateRaidTarget(definition);
 	self:UpdateClassification(definition, options);
 	self:UpdateCast();
 	self:HideUnitOnlyElements();
+	self:UpdateAuras(definition);
 
-	self.Label:SetText(L.PREVIEW_LABEL:format(definition.label));
+	self.Label:SetText("");
+	if self.TypeDropdown then
+		self.TypeDropdown:GenerateMenu();
+	end
 end
 
 -- Template elements that start out visible and are normally hidden by unit-driven Blizzard code
--- (threat, behind-camera arrow, heal prediction/absorbs, soft target, raid icon, auras).
+-- (threat, behind-camera arrow, heal prediction/absorbs, soft target). Auras: see UpdateAuras.
 local UNIT_ONLY_ELEMENT_KEYS = {
 	"aggroHighlight", "aggroHighlightBase", "aggroHighlightAdditive", "aggroHighlightMask", "aggroFlash",
 	"behindCameraIcon",
 	"myHealPrediction", "otherHealPrediction", "totalAbsorb", "totalAbsorbOverlay", "overAbsorbGlow",
 	"myHealAbsorb", "myHealAbsorbLeftShadow", "myHealAbsorbRightShadow", "overHealAbsorbGlow",
-	"SoftTargetFrame", "RaidTargetFrame", "AurasFrame",
+	"SoftTargetFrame",
 };
 
 function EasyDefaultPlatesPreviewMixin:HideUnitOnlyElements()
@@ -282,18 +416,112 @@ function EasyDefaultPlatesPreviewMixin:UpdateLevel(definition, options)
 	end
 end
 
+-- Blizzard's raid target component only needs the index (no unit). Its shown state is updated
+-- explicitly, because SetRaidTargetIndex skips that when the index doesn't change (e.g. nil at start,
+-- while the template frame is still visible).
+function EasyDefaultPlatesPreviewMixin:UpdateRaidTarget(definition)
+	local raidTargetFrame = self.NamePlate.UnitFrame.RaidTargetFrame;
+	raidTargetFrame:SetRaidTargetIndex(definition.raidTarget);
+	raidTargetFrame:UpdateShownState();
+end
+
 function EasyDefaultPlatesPreviewMixin:UpdateClassification(definition, options)
 	local unitFrame = self.NamePlate.UnitFrame;
 	local classificationFrame = unitFrame.ClassificationFrame;
 	classificationFrame:SetOptions(options);
 
 	local showElite = definition.classification == "elite"
+		and definition.raidTarget == nil
 		and not unitFrame:IsShowOnlyName()
 		and classificationFrame:ShouldShowPvEClassificationIndicator();
 	if showElite then
 		classificationFrame.classificationIndicator:SetAtlas(ELITE_ATLAS);
 	end
 	classificationFrame:SetShown(showElite);
+end
+
+--[[
+	Sample auras. Blizzard's aura frame hides itself without a unit (and stays inactive here, so no
+	unit aura code runs). It is shown manually, Blizzard decides which lists are visible from its
+	aura display settings (CVars only, no unit), and the lists are filled with fake aura data the same
+	way Blizzard's own settings preview does it. The loss-of-control slot stays hidden: it would
+	look up the unit.
+]]
+
+local function CreateAuraList(auras, now)
+	local list = TableUtil.CreatePriorityTable(AuraUtil.DefaultAuraCompare, TableUtil.Constants.AssociativePriorityTable);
+	local firstExpiration;
+	for index, aura in ipairs(auras or {}) do
+		local expirationTime = 0;
+		if aura.duration > 0 then
+			expirationTime = now + aura.duration;
+			firstExpiration = math.min(firstExpiration or expirationTime, expirationTime);
+		end
+		list[index] = {
+			auraInstanceID = index,
+			sourceUnit = "player",
+			applications = aura.applications,
+			expirationTime = expirationTime,
+			duration = aura.duration,
+			icon = aura.icon,
+		};
+	end
+	return list, firstExpiration;
+end
+
+function EasyDefaultPlatesPreviewMixin:UpdateAuras(definition)
+	self:FillAuras(definition);
+
+	-- The raid target icon "above" follows the debuff rows. Hiding the sample auras doesn't go
+	-- through Blizzard's RefreshList (which Core hooks), so it is repositioned here explicitly.
+	ns.ApplyRaidIcon(self.NamePlate.UnitFrame);
+end
+
+function EasyDefaultPlatesPreviewMixin:FillAuras(definition)
+	local unitFrame = self.NamePlate.UnitFrame;
+	local aurasFrame = unitFrame.AurasFrame;
+	self.aurasExpireAt = nil;
+
+	aurasFrame.auraItemFramePool:ReleaseAll();
+	aurasFrame.LossOfControlFrame:Hide();
+
+	local auras = definition.auras;
+	if not ns.GetOption("previewAuras") or not auras or unitFrame:IsShowOnlyName() then
+		aurasFrame:Hide();
+		return;
+	end
+
+	aurasFrame:Show();
+	if definition.isPlayer then
+		if definition.isFriend then
+			aurasFrame:UpdateFriendPlayerAuraFrames();
+		else
+			aurasFrame:UpdateEnemyPlayerAuraFrames();
+		end
+	elseif definition.isFriend then
+		aurasFrame:UpdateFriendNpcAuraFrames();
+	else
+		aurasFrame:UpdateEnemyNpcAuraFrames();
+	end
+	aurasFrame.LossOfControlFrame:Hide();
+
+	if not aurasFrame.auraItemScale then
+		aurasFrame:UpdateAuraScale();
+	end
+
+	local now = GetTime();
+	local lists = {
+		{ aurasFrame.DebuffListFrame, auras.debuffs },
+		{ aurasFrame.BuffListFrame, auras.buffs },
+		{ aurasFrame.CrowdControlListFrame, auras.crowdControl },
+	};
+	for _, entry in ipairs(lists) do
+		local listFrame, list, firstExpiration = entry[1], CreateAuraList(entry[2], now);
+		aurasFrame:RefreshList(listFrame, list);
+		if firstExpiration then
+			self.aurasExpireAt = math.min(self.aurasExpireAt or firstExpiration, firstExpiration);
+		end
+	end
 end
 
 -- Same as NamePlateUnitFrameMixin:UpdateCastBarDisplay, minus SetHighlightWhenCastTarget: that one

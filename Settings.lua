@@ -3,6 +3,7 @@ local L = ns.L;
 
 local FONT_SIZE_MAX = 30;
 local CAST_ICON_SIZE_MAX = 32;
+local RAID_ICON_SIZE_MAX = 64;
 
 local Round = ns.Round;
 
@@ -98,25 +99,22 @@ function ns.RegisterSettings()
 		return Settings.CreateCheckbox(category, setting, tooltip);
 	end
 
+	local function AddDropdown(key, label, tooltip, entries)
+		local setting = RegisterSetting(key, label, Settings.VarType.Number);
+		local function GetOptions()
+			local container = Settings.CreateControlTextContainer();
+			for _, entry in ipairs(entries) do
+				container:Add(entry.value, entry.label);
+			end
+			return container:GetData();
+		end
+		return Settings.CreateDropdown(category, setting, GetOptions, tooltip);
+	end
+
 	local function BlizzardSizeTooltip(key, text)
 		return function()
 			return text:format(FormatNumber(ns.GetBlizzardFontSize(key)));
 		end;
-	end
-
-	-- Preview
-	layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_PREVIEW));
-	layout:AddInitializer(Settings.CreatePanelInitializer("EasyDefaultPlatesPreviewTemplate", {}));
-	do
-		local setting = RegisterSetting("previewType", L.PREVIEW_TYPE, Settings.VarType.Number);
-		local function GetOptions()
-			local container = Settings.CreateControlTextContainer();
-			for index, preview in ipairs(ns.PREVIEWS) do
-				container:Add(index, preview.label);
-			end
-			return container:GetData();
-		end
-		Settings.CreateDropdown(category, setting, GetOptions, L.PREVIEW_TYPE_TOOLTIP);
 	end
 
 	-- Preset
@@ -147,8 +145,14 @@ function ns.RegisterSettings()
 	layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.SECTION_APPEARANCE));
 	AddCheckbox("whiteTargetBorder", L.WHITE_TARGET_BORDER, L.WHITE_TARGET_BORDER_TOOLTIP);
 	AddSlider("castIconSize", L.CAST_ICON, BlizzardSizeTooltip("castIconSize", L.CAST_ICON_TOOLTIP), 0, CAST_ICON_SIZE_MAX, 1, FormatSize);
+	AddSlider("raidIconSize", L.RAID_ICON_SIZE, BlizzardSizeTooltip("raidIconSize", L.RAID_ICON_SIZE_TOOLTIP), 0, RAID_ICON_SIZE_MAX, 1, FormatSize);
+	AddDropdown("raidIconPosition", L.RAID_ICON_POSITION, L.RAID_ICON_POSITION_TOOLTIP, {
+		{ value = ns.RAID_ICON_POSITIONS.LEFT, label = L.RAID_ICON_POSITION_LEFT },
+		{ value = ns.RAID_ICON_POSITIONS.ABOVE, label = L.RAID_ICON_POSITION_ABOVE },
+	});
 
 	Settings.RegisterAddOnCategory(category);
+	ns.CreateDockedPreview(category);
 end
 
 SLASH_EASYDEFAULTPLATES1 = "/easydefaultplates";
